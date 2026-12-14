@@ -47,10 +47,11 @@ download() {
   }
 }
 
-# Lua 5.2 to 5.4 with hererocks.
+# Lua 5.2 to 5.4 with hererocks. Without readline, which only the
+# interactive prompt uses: its headers are often missing (e.g. on CI runners).
 install_with_hererocks() {
   if [ ! -x "$LUA_DIR/$1/bin/luarocks" ]; then
-    hererocks "$LUA_DIR/$1" --lua "$1" --luarocks latest
+    hererocks "$LUA_DIR/$1" --lua "$1" --luarocks latest --no-readline
   fi
 }
 
