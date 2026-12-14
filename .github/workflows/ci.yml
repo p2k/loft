@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Lua ${{ matrix.lua }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lua: ["5.2", "5.3", "5.4", "5.5"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+
+      - name: Install hererocks
+        run: pip install hererocks
+
+      - name: Cache Lua ${{ matrix.lua }}
+        uses: actions/cache@v6
+        with:
+          path: .lua/${{ matrix.lua }}
+          key: lua-${{ matrix.lua }}-${{ runner.os }}-${{ hashFiles('scripts/setup-dev.sh') }}
+
+      - name: Set up Lua ${{ matrix.lua }}, LuaRocks and busted
+        run: scripts/setup-dev.sh ${{ matrix.lua }}
+
+      - name: Run tests
+        run: .lua/${{ matrix.lua }}/bin/busted --output=TAP
+
+  lint:
+    name: Lint and type check
+    runs-on: ubuntu-latest
+    env:
+      LUALS_VERSION: "3.19.4"
+      LUALS_SHA256: "a43117ea088ff99c5b312e57c2d491d5fe4d31c9014550778d95aee1e356a558"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+
+      - name: Install hererocks
+        run: pip install hererocks
+
+      - name: Cache Lua 5.4
+        uses: actions/cache@v6
+        with:
+          path: .lua/5.4
+          key: lint-lua-5.4-${{ runner.os }}-${{ hashFiles('scripts/setup-dev.sh') }}
+
+      - name: Set up Lua 5.4, LuaRocks and luacheck
+        run: scripts/setup-dev.sh 5.4
+
+      - name: luacheck
+        run: .lua/5.4/bin/luacheck .
+
+      - name: Install lua-language-server
+        run: |
+          archive="lua-language-server-$LUALS_VERSION-linux-x64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/LuaLS/lua-language-server/releases/download/$LUALS_VERSION/$archive"
+          echo "$LUALS_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/luals"
+          tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/luals"
+          echo "$RUNNER_TEMP/luals/bin" >> "$GITHUB_PATH"
+
+      - name: lua-language-server
+        run: lua-language-server --check . --checklevel=Hint --logpath "$RUNNER_TEMP/luals-logs"
